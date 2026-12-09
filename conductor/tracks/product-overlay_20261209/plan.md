@@ -5,3 +5,6 @@
 - [x] Task: Catalog picture opens the overlay; focus returns (red/green) 1ef4753
 - [x] Task: README note 822bb34
 - [x] Task: Conductor - User Manual Verification 'Overlay' (Protocol in workflow.md)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 4249268
