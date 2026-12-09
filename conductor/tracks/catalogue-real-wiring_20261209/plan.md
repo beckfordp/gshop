@@ -15,3 +15,6 @@
 - [x] Task: CatalogueAdmin server list/search, edit, retire/restore, create copy; remove catalogueMock.ts (red/green) 37e4ed0
 - [x] Task: Live verify script; README 04ea4eb
 - [x] Task: Conductor - User Manual Verification 'Admin Catalogue real-wired' (Protocol in workflow.md)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 84970c8
