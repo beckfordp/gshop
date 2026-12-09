@@ -3,8 +3,8 @@
 ## Phase 1: Clients
 - [x] Task: catalogClient list params, get, update, richer create (red/green) dbf5962
 - [x] Task: catalogImages map + hook (red/green) 9935b9a
-- [~] Task: catalogueEdits saveProduct/setProductStatus (red/green)
-- [ ] Task: Conductor - User Manual Verification 'Clients' (Protocol in workflow.md)
+- [x] Task: catalogueEdits saveProduct/setProductStatus (red/green) 256f9cf
+- [x] Task: Conductor - User Manual Verification 'Clients' (Protocol in workflow.md)
 
 ## Phase 2: Storefront images
 - [ ] Task: WatchArt image prop/lookup/placeholder; Catalog passes images; remove watchImages.ts (red/green)
