@@ -7,6 +7,7 @@ import { catalogClient, type CatalogDetail, type CatalogItem } from '../../servi
 import { inventoryClient, type InventoryItem } from '../../services/inventoryClient';
 import { createProduct, ensureStockRecord } from '../../services/productCreation';
 import { saveProduct, setProductStatus } from '../../services/catalogueEdits';
+import { resetCatalogImages } from '../../services/catalogImages';
 
 vi.mock('../../services/catalogClient', () => ({
   catalogClient: { list: vi.fn(), get: vi.fn() },
@@ -26,7 +27,13 @@ vi.mock('../../services/catalogueEdits', () => ({
   setProductStatus: vi.fn(),
 }));
 
+vi.mock('../../services/catalogImages', () => ({
+  resetCatalogImages: vi.fn(),
+  useCatalogImage: () => null,
+}));
+
 const catalogList = vi.mocked(catalogClient.list);
+const resetImages = vi.mocked(resetCatalogImages);
 const catalogGet = vi.mocked(catalogClient.get);
 const inventoryList = vi.mocked(inventoryClient.list);
 const inventoryAdjust = vi.mocked(inventoryClient.adjust);
@@ -97,6 +104,7 @@ describe('CatalogueAdmin', () => {
       ensureStock,
       save,
       setStatus,
+      resetImages,
     ]) {
       mock.mockReset();
     }
@@ -207,6 +215,7 @@ describe('CatalogueAdmin', () => {
     addTudor();
 
     expect(await screen.findByRole('status')).toHaveTextContent('Created Tudor Black Bay.');
+    expect(resetImages).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledWith({
       sku: 'watch-tudor-black-bay',
       name: 'Tudor Black Bay',
@@ -309,6 +318,7 @@ describe('CatalogueAdmin', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Saved Rolex Submariner.');
+    expect(resetImages).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith('catalog-1', {
       name: 'Rolex Submariner',
       description: 'The original diver',

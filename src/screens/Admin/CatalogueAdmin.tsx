@@ -22,7 +22,7 @@ import {
   type ProductCreation,
 } from '../../services/productCreation';
 import { saveProduct, setProductStatus } from '../../services/catalogueEdits';
-import type { CatalogImage } from '../../services/catalogImages';
+import { resetCatalogImages, type CatalogImage } from '../../services/catalogImages';
 import WatchArt from '../../components/WatchArt/WatchArt';
 import { errorMessage, formatPrice } from '../../lib/format';
 import {
@@ -119,6 +119,7 @@ export default function CatalogueAdmin() {
   };
 
   const handleCreated = (created: ProductCreation, initialStock: number) => {
+    resetCatalogImages();
     const added: Row =
       'stock' in created
         ? { ...created.product, stock: created.stock }
@@ -141,6 +142,7 @@ export default function CatalogueAdmin() {
   };
 
   const handleSaved = (product: CatalogDetail) => {
+    resetCatalogImages();
     replaceRow(product.id, (row) => ({ ...row, ...product, rowError: undefined }));
     setForm(null);
     setMessage(`Saved ${product.name}.`);
