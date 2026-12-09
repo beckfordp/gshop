@@ -1,8 +1,8 @@
 # Plan: catalogue-real-wiring_20261209
 
 ## Phase 1: Clients
-- [ ] Task: catalogClient list params, get, update, richer create (red/green)
-- [ ] Task: catalogImages map + hook (red/green)
+- [x] Task: catalogClient list params, get, update, richer create (red/green) dbf5962
+- [~] Task: catalogImages map + hook (red/green)
 - [ ] Task: catalogueEdits saveProduct/setProductStatus (red/green)
 - [ ] Task: Conductor - User Manual Verification 'Clients' (Protocol in workflow.md)
 
