@@ -8,5 +8,5 @@
 
 ## Phase 2: Catalogue section
 - [x] Task: Add form uses createProduct; partial-failure row + Create stock record retry (red/green) 51cf234
-- [~] Task: Live verify script; README/banner note
-- [ ] Task: Conductor - User Manual Verification 'Catalogue section' (Protocol in workflow.md)
+- [x] Task: Live verify script; README/banner note 5bdd1ec
+- [x] Task: Conductor - User Manual Verification 'Catalogue section' (Protocol in workflow.md)
