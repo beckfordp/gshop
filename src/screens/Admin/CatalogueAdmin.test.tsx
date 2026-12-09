@@ -137,6 +137,7 @@ describe('CatalogueAdmin', () => {
     fill('Name', 'Tudor Black Bay');
     fill('Price ($)', '3900');
     fill('Initial stock', '4');
+    expect(screen.getByText(/saved without an image until ADM-19/)).toBeInTheDocument();
     expect(screen.getByRole('figure', { name: 'Storefront preview' })).toHaveTextContent(
       'Tudor Black Bay',
     );

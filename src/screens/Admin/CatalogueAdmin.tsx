@@ -477,6 +477,11 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
 
         <label htmlFor="product-imageUrl">Image URL (optional)</label>
         <input {...field('imageUrl')} placeholder="https://…" />
+        {adding && (
+          <span className="catalogue__muted">
+            Preview only for now: new products are saved without an image until ADM-19.
+          </span>
+        )}
         {error('imageUrl')}
 
         {saveError && (
