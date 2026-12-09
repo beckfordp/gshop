@@ -11,6 +11,22 @@ vi.mock('../../services/catalogClient', () => ({
   catalogClient: { list: vi.fn() },
 }));
 
+vi.mock('../../components/ProductOverlay/ProductOverlay', () => ({
+  default: ({
+    catalogId,
+    name,
+    onClose,
+  }: {
+    catalogId: string;
+    name: string;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" aria-label={`Overlay ${name}`} data-catalog-id={catalogId}>
+      <button onClick={onClose}>Close overlay</button>
+    </div>
+  ),
+}));
+
 vi.mock('../../services/cartClient', () => ({
   cartClient: { addItem: vi.fn() },
 }));
@@ -201,5 +217,21 @@ describe('Catalog', () => {
       'https://img/w',
     );
     expect(screen.getByRole('img', { name: 'Gadget' })).not.toHaveAttribute('src');
+  });
+
+  it('opens the product overlay from the picture and returns focus on close', async () => {
+    list.mockResolvedValue({ items: [makeItem({ id: 'c-9', name: 'Gadget' })], total: 1 });
+    render(<Catalog />);
+
+    const picture = await screen.findByRole('button', { name: 'View details for Gadget' });
+    picture.focus();
+    fireEvent.click(picture);
+
+    const dialog = screen.getByRole('dialog', { name: 'Overlay Gadget' });
+    expect(dialog).toHaveAttribute('data-catalog-id', 'c-9');
+    fireEvent.click(screen.getByRole('button', { name: 'Close overlay' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(picture).toHaveFocus();
   });
 });

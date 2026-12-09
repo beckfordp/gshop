@@ -6,6 +6,7 @@ import { cartClient } from '../../services/cartClient';
 import { getOrCreateCartId } from '../../services/cartId';
 import { errorMessage, formatPrice } from '../../lib/format';
 import WatchArt from '../../components/WatchArt/WatchArt';
+import ProductOverlay from '../../components/ProductOverlay/ProductOverlay';
 import './Catalog.css';
 
 type AddToCartState = 'idle' | 'adding' | 'added' | 'error';
@@ -32,6 +33,7 @@ export default function Catalog() {
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [addToCartState, setAddToCartState] = useState<Record<string, AddToCartState>>({});
   const [addToCartError, setAddToCartError] = useState<Record<string, string>>({});
+  const [overlay, setOverlay] = useState<CatalogItem | null>(null);
 
   const fetchInitial = useCallback(async () => {
     setInitialLoading(true);
@@ -104,14 +106,21 @@ export default function Catalog() {
           const state = addToCartState[item.id] ?? 'idle';
           return (
             <li key={item.id} className="catalog-card">
-              <WatchArt
-                sku={item.sku}
-                name={item.name}
-                size={96}
-                image={
-                  item.imageUrl ? { url: item.imageUrl, alt: item.imageAlt || item.name } : null
-                }
-              />
+              <button
+                type="button"
+                className="catalog-card__picture"
+                aria-label={`View details for ${item.name}`}
+                onClick={() => setOverlay(item)}
+              >
+                <WatchArt
+                  sku={item.sku}
+                  name={item.name}
+                  size={96}
+                  image={
+                    item.imageUrl ? { url: item.imageUrl, alt: item.imageAlt || item.name } : null
+                  }
+                />
+              </button>
               <h3 className="catalog-card__name">{item.name}</h3>
               <p className="catalog-card__sku">{item.sku}</p>
               <p className="catalog-card__price">{formatPrice(item.priceCents)}</p>
@@ -133,6 +142,13 @@ export default function Catalog() {
           <p role="alert">{loadMoreError}</p>
           <button onClick={fetchMore}>Retry</button>
         </div>
+      )}
+      {overlay && (
+        <ProductOverlay
+          catalogId={overlay.id}
+          name={overlay.name}
+          onClose={() => setOverlay(null)}
+        />
       )}
       {hasMore && !loadMoreError && (
         <button onClick={fetchMore} disabled={loadingMore}>

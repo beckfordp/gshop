@@ -122,4 +122,20 @@ describe('ProductOverlay', () => {
     expect(trigger).toHaveFocus();
     trigger.remove();
   });
+
+  it('keeps focus where it is when the parent re-renders with a new onClose', async () => {
+    get.mockResolvedValue(detail);
+    const { rerender } = render(
+      <ProductOverlay catalogId="c-1" name="Rolex Submariner" onClose={() => {}} />,
+    );
+    await screen.findByText('First paragraph.');
+    const close = screen.getByRole('button', { name: 'Close' });
+    close.blur();
+    const onClose = vi.fn();
+
+    rerender(<ProductOverlay catalogId="c-1" name="Rolex Submariner" onClose={onClose} />);
+    expect(close).not.toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

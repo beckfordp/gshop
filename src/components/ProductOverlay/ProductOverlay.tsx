@@ -28,6 +28,12 @@ export default function ProductOverlay({ catalogId, name, onClose }: ProductOver
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // Latest onClose without re-running the focus effect when a parent passes
+  // a new closure each render (that would steal focus back to Close).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -48,7 +54,7 @@ export default function ProductOverlay({ catalogId, name, onClose }: ProductOver
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') {
@@ -75,7 +81,7 @@ export default function ProductOverlay({ catalogId, name, onClose }: ProductOver
       document.removeEventListener('keydown', onKeyDown);
       previous?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const title = detail?.name ?? name;
 

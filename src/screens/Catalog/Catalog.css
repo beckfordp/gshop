@@ -47,3 +47,11 @@
   margin: var(--space-md) 0;
   color: var(--color-danger);
 }
+
+.catalog-card__picture {
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 50%;
+  cursor: zoom-in;
+}
