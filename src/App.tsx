@@ -27,13 +27,28 @@ const NAV_TARGETS: { view: AppView; label: string }[] = [
 function App() {
   const [view, setView] = useState<AppView>({ name: 'catalog' });
   const inCheckoutFlow = view.name === 'checkout' || view.name === 'confirmation';
+  // From Admin, the logo is the only way back to the shop.
+  const showNav = !inCheckoutFlow && view.name !== 'admin';
 
   return (
     <>
       <header className="app-header">
-        <span className="app-header__wordmark">gshop</span>
+        {inCheckoutFlow ? (
+          <span className="app-header__wordmark">gshop</span>
+        ) : (
+          <a
+            href="#"
+            className="app-header__wordmark app-header__wordmark--link"
+            onClick={(event) => {
+              event.preventDefault();
+              setView({ name: 'catalog' });
+            }}
+          >
+            gshop
+          </a>
+        )}
         <nav className="app-nav">
-          {!inCheckoutFlow &&
+          {showNav &&
             NAV_TARGETS.filter((target) => target.view.name !== view.name).map((target) => (
               <button
                 key={target.view.name}

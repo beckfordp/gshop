@@ -102,6 +102,7 @@ describe('App', () => {
     expect(screen.queryByText('Cart screen')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to Catalog' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'gshop' })).not.toBeInTheDocument();
   });
 
   it('moves to Confirmation when the order is placed and Continue Shopping returns to Catalog', () => {
@@ -149,6 +150,28 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Admin' }));
     expect(screen.getByText('Admin screen')).toBeInTheDocument();
     expect(screen.queryByText('Catalog screen')).not.toBeInTheDocument();
+  });
+
+  it('on Admin, hides the nav: the gshop logo is the only way back to the shop', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Admin' }));
+    expect(screen.getByText('Admin screen')).toBeInTheDocument();
+    for (const name of ['Back to Catalog', 'View Cart', 'Order History']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+
+    fireEvent.click(screen.getByRole('link', { name: 'gshop' }));
+    expect(screen.getByText('Catalog screen')).toBeInTheDocument();
+    expect(screen.queryByText('Admin screen')).not.toBeInTheDocument();
+  });
+
+  it('the gshop logo also returns to the shop from other screens', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'View Cart' }));
+    fireEvent.click(screen.getByRole('link', { name: 'gshop' }));
+    expect(screen.getByText('Catalog screen')).toBeInTheDocument();
   });
 
   it("History screen's own nav shows Back to Catalog and View Cart", () => {

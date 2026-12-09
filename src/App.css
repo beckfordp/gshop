@@ -24,6 +24,10 @@
   color: var(--color-text);
 }
 
+.app-header__wordmark--link {
+  text-decoration: none;
+}
+
 .app-nav {
   display: flex;
   gap: var(--space-lg);

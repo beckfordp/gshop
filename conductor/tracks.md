@@ -6,6 +6,9 @@ This file tracks all major tracks for the project.
 
 ## Tracks
 
+- [~] **Track: gshop logo is the only way back to the shop from Admin**
+  *Link: [./tracks/admin-logo-nav_20261209/](./tracks/admin-logo-nav_20261209/)*
+
 ---
 
 ## Backlog
