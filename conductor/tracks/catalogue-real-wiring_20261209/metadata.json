@@ -1,0 +1,8 @@
+{
+  "track_id": "catalogue-real-wiring_20261209",
+  "type": "feature",
+  "status": "new",
+  "created_at": "2026-12-09T19:43:41Z",
+  "updated_at": "2026-12-09T19:43:41Z",
+  "description": "ADM-19 (US-28.9) — real-wire the Admin Catalogue section; storefront renders catalogue images; remove catalogueMock.ts and watchImages.ts"
+}
