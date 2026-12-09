@@ -132,7 +132,7 @@ export default function ProductOverlay({ catalogId, name, onClose }: ProductOver
               )}
               <p className="product-overlay__price">{formatPrice(detail.priceCents)}</p>
               {detail.longDescription && paragraphs(detail.longDescription).length > 0 ? (
-                paragraphs(detail.longDescription).map((text) => <p key={text}>{text}</p>)
+                paragraphs(detail.longDescription).map((text, index) => <p key={index}>{text}</p>)
               ) : (
                 <p className="product-overlay__muted">No further description.</p>
               )}
