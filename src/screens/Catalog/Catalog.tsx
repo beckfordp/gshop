@@ -104,7 +104,14 @@ export default function Catalog() {
           const state = addToCartState[item.id] ?? 'idle';
           return (
             <li key={item.id} className="catalog-card">
-              <WatchArt sku={item.sku} name={item.name} size={96} />
+              <WatchArt
+                sku={item.sku}
+                name={item.name}
+                size={96}
+                image={
+                  item.imageUrl ? { url: item.imageUrl, alt: item.imageAlt || item.name } : null
+                }
+              />
               <h3 className="catalog-card__name">{item.name}</h3>
               <p className="catalog-card__sku">{item.sku}</p>
               <p className="catalog-card__price">{formatPrice(item.priceCents)}</p>

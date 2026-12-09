@@ -13,7 +13,7 @@ import {
   ensureStockRecord,
   type ProductCreation,
 } from '../../services/productCreation';
-import { imageForSku } from '../../data/watchImages';
+import WatchArt from '../../components/WatchArt/WatchArt';
 import { errorMessage, formatPrice } from '../../lib/format';
 import {
   emptyForm,
@@ -62,8 +62,8 @@ function rowFor(item: CatalogItem, stock: InventoryItem | null): Row {
   };
 }
 
-function imageOf(product: { sku: string; imageUrl: string | null }): string {
-  return product.imageUrl ?? imageForSku(product.sku || 'new-product');
+function imageOf(product: { name: string; imageUrl: string | null }) {
+  return product.imageUrl ? { url: product.imageUrl, alt: product.name } : null;
 }
 
 export default function CatalogueAdmin() {
@@ -262,7 +262,7 @@ export default function CatalogueAdmin() {
               className={row.status === 'retired' ? 'catalogue__row--retired' : undefined}
             >
               <td>
-                <img className="catalogue__thumb" src={imageOf(row)} alt="" />
+                <WatchArt sku={row.sku} name={row.name} size={40} image={imageOf(row)} />
               </td>
               <td>{row.sku}</td>
               <td>
@@ -501,7 +501,12 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
       </div>
 
       <figure className="catalogue__preview" aria-label="Storefront preview">
-        <img src={imageOf(preview)} alt="" />
+        <WatchArt
+          sku={preview.sku}
+          name={values.name.trim() || 'Product'}
+          size={160}
+          image={imageOf({ name: values.name, imageUrl: preview.imageUrl })}
+        />
         <figcaption>
           <strong>{values.name.trim() || 'Product name'}</strong>
           <span className="catalogue__muted">{preview.sku || 'sku'}</span>

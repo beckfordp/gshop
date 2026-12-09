@@ -1,28 +1,57 @@
 // SPDX-License-Identifier: MIT
 
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WatchArt from './WatchArt';
-import { imageForSku } from '../../data/watchImages';
+import { useCatalogImage } from '../../services/catalogImages';
+
+vi.mock('../../services/catalogImages', () => ({
+  useCatalogImage: vi.fn(),
+}));
+
+const lookup = vi.mocked(useCatalogImage);
+
+afterEach(() => lookup.mockReset());
 
 describe('WatchArt', () => {
-  it('renders the photo for the given sku with the product name as alt text', () => {
-    render(<WatchArt sku="watch-rolex-submariner" name="Rolex Submariner" />);
-    const img = screen.getByAltText('Rolex Submariner');
-    expect(img).toBeInTheDocument();
-    expect(img).toHaveAttribute('src', imageForSku('watch-rolex-submariner'));
+  it('renders a given catalogue image with its alt text, without a lookup', () => {
+    lookup.mockReturnValue(null);
+    render(
+      <WatchArt
+        sku="watch-rolex-submariner"
+        name="Rolex Submariner"
+        image={{ url: 'https://img/sub', alt: 'A Submariner on a wrist' }}
+      />,
+    );
+
+    expect(screen.getByAltText('A Submariner on a wrist')).toHaveAttribute(
+      'src',
+      'https://img/sub',
+    );
+    expect(lookup).toHaveBeenCalledWith(null);
   });
 
-  it('renders the same photo for two skus mapped to the same image', () => {
-    const { container: first } = render(
-      <WatchArt sku="watch-rolex-submariner" name="Rolex Submariner" />,
-    );
-    const { container: second } = render(
-      <WatchArt sku="watch-franckmuller-vanguard" name="Franck Muller Vanguard" />,
-    );
+  it('looks the sku up when no image is given', () => {
+    lookup.mockReturnValue({ url: 'https://img/sub', alt: 'Looked up' });
+    render(<WatchArt sku="watch-rolex-submariner" name="Rolex Submariner" />);
 
-    const firstSrc = first.querySelector('img')?.getAttribute('src');
-    const secondSrc = second.querySelector('img')?.getAttribute('src');
-    expect(firstSrc).toBe(secondSrc);
+    expect(lookup).toHaveBeenCalledWith('watch-rolex-submariner');
+    expect(screen.getByAltText('Looked up')).toHaveAttribute('src', 'https://img/sub');
+  });
+
+  it('shows a placeholder labelled with the name when there is no image', () => {
+    lookup.mockReturnValue(null);
+    render(<WatchArt sku="x" name="Rolex Submariner" image={null} />);
+
+    expect(screen.getByRole('img', { name: 'Rolex Submariner' })).not.toHaveAttribute('src');
+  });
+
+  it('shows the placeholder while the lookup is loading', () => {
+    lookup.mockReturnValue(undefined);
+    render(<WatchArt sku="x" name="Rolex Submariner" />);
+
+    expect(screen.getByRole('img', { name: 'Rolex Submariner' })).toHaveClass(
+      'watch-art__placeholder',
+    );
   });
 });

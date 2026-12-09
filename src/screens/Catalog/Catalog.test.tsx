@@ -184,4 +184,22 @@ describe('Catalog', () => {
     await screen.findByRole('button', { name: 'Added' });
     expect(screen.queryByText('cart service down')).not.toBeInTheDocument();
   });
+
+  it('renders each card with its catalogue image, or a placeholder', async () => {
+    list.mockResolvedValue({
+      items: [
+        makeItem({ id: '1', imageUrl: 'https://img/w', imageAlt: 'A widget on a desk' }),
+        makeItem({ id: '2', name: 'Gadget', sku: 'GAD-1', imageUrl: null }),
+      ],
+      total: 2,
+    });
+
+    render(<Catalog />);
+
+    expect(await screen.findByAltText('A widget on a desk')).toHaveAttribute(
+      'src',
+      'https://img/w',
+    );
+    expect(screen.getByRole('img', { name: 'Gadget' })).not.toHaveAttribute('src');
+  });
 });
