@@ -10,3 +10,6 @@
 - [x] Task: Add form uses createProduct; partial-failure row + Create stock record retry (red/green) 51cf234
 - [x] Task: Live verify script; README/banner note 5bdd1ec
 - [x] Task: Conductor - User Manual Verification 'Catalogue section' (Protocol in workflow.md)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 472bc51
