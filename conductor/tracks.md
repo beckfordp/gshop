@@ -6,9 +6,6 @@ This file tracks all major tracks for the project.
 
 ## Tracks
 
-- [x] **Track: ADM-20 — storefront product overlay (US-28.10)**
-  *Link: [./tracks/product-overlay_20261209/](./tracks/product-overlay_20261209/)*
-
 ---
 
 ## Backlog
