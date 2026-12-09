@@ -10,7 +10,7 @@
 - [x] Task: WatchArt image prop/lookup/placeholder; Catalog passes images; remove watchImages.ts (red/green) 4d13a8c
 - [x] Task: Conductor - User Manual Verification 'Storefront images' (Protocol in workflow.md)
 
-## Phase 3: Admin Catalogue real-wired
+## Phase 3: Admin Catalogue real-wired [checkpoint: fa30c40]
 - [x] Task: productForm fields + validation (red/green) 37e4ed0
 - [x] Task: CatalogueAdmin server list/search, edit, retire/restore, create copy; remove catalogueMock.ts (red/green) 37e4ed0
 - [x] Task: Live verify script; README 04ea4eb
