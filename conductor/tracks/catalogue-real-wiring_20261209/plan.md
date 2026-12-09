@@ -2,8 +2,8 @@
 
 ## Phase 1: Clients
 - [x] Task: catalogClient list params, get, update, richer create (red/green) dbf5962
-- [~] Task: catalogImages map + hook (red/green)
-- [ ] Task: catalogueEdits saveProduct/setProductStatus (red/green)
+- [x] Task: catalogImages map + hook (red/green) 9935b9a
+- [~] Task: catalogueEdits saveProduct/setProductStatus (red/green)
 - [ ] Task: Conductor - User Manual Verification 'Clients' (Protocol in workflow.md)
 
 ## Phase 2: Storefront images
