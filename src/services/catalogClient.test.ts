@@ -144,3 +144,128 @@ describe('catalogClient.create', () => {
     await expect(catalogClient.create(entry)).rejects.toThrow(CatalogClientError);
   });
 });
+
+describe('catalogClient.list params (ADM-15/18)', () => {
+  const baseUrl = 'http://catalog.test';
+
+  afterEach(() => {
+    catalogClient.baseUrl = baseUrl;
+    vi.restoreAllMocks();
+  });
+
+  it('adds status and an encoded q only when given', async () => {
+    catalogClient.baseUrl = baseUrl;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('[]', { status: 200 }));
+
+    await catalogClient.list({ limit: 100, offset: 0, status: 'all', q: 'black bay' });
+    await catalogClient.list({ limit: 100, offset: 0, status: 'retired' });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      `${baseUrl}/catalogs?limit=100&offset=0&status=all&q=black%20bay`,
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      `${baseUrl}/catalogs?limit=100&offset=0&status=retired`,
+    );
+  });
+
+  it('surfaces the service error text on 400', async () => {
+    catalogClient.baseUrl = baseUrl;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'q must be at most 100 characters' }), { status: 400 }),
+    );
+
+    await expect(catalogClient.list({ limit: 1, offset: 0, q: 'x' })).rejects.toThrow(
+      'q must be at most 100 characters',
+    );
+  });
+});
+
+describe('catalogClient.get', () => {
+  const baseUrl = 'http://catalog.test';
+  const detail = {
+    id: 'c-1',
+    name: 'Widget',
+    description: 'Tagline',
+    priceCents: 1999,
+    sku: 'WID-1',
+    longDescription: 'Long copy',
+    imageUrl: 'https://images.example/w.jpg',
+    imageAlt: 'A widget',
+    status: 'active',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  };
+
+  afterEach(() => {
+    catalogClient.baseUrl = baseUrl;
+    vi.restoreAllMocks();
+  });
+
+  it('GETs one entry by id', async () => {
+    catalogClient.baseUrl = baseUrl;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(detail), { status: 200 }));
+
+    await expect(catalogClient.get('c-1')).resolves.toEqual(detail);
+    expect(fetchMock).toHaveBeenCalledWith(`${baseUrl}/catalogs/c-1`);
+  });
+
+  it('throws with the service text on 404', async () => {
+    catalogClient.baseUrl = baseUrl;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Catalog not found' }), { status: 404 }),
+    );
+
+    await expect(catalogClient.get('nope')).rejects.toThrow('Catalog not found');
+  });
+});
+
+describe('catalogClient.update', () => {
+  const baseUrl = 'http://catalog.test';
+  const body = {
+    name: 'Widget',
+    description: 'Tagline',
+    priceCents: 1999,
+    longDescription: 'Long copy',
+    imageUrl: 'https://images.example/w.jpg',
+    imageAlt: 'A widget',
+    status: 'retired' as const,
+  };
+
+  afterEach(() => {
+    catalogClient.baseUrl = baseUrl;
+    vi.restoreAllMocks();
+  });
+
+  it('PATCHes the full details with the operator token', async () => {
+    catalogClient.baseUrl = baseUrl;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'c-1', ...body }), { status: 200 }));
+
+    await catalogClient.update('c-1', body);
+
+    expect(fetchMock).toHaveBeenCalledWith(`${baseUrl}/catalogs/c-1`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${OPERATOR_TOKEN}`,
+      },
+      body: JSON.stringify(body),
+    });
+  });
+
+  it('surfaces the service error text', async () => {
+    catalogClient.baseUrl = baseUrl;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'imageAlt requires imageUrl' }), { status: 400 }),
+    );
+
+    await expect(catalogClient.update('c-1', body)).rejects.toThrow('imageAlt requires imageUrl');
+  });
+});
