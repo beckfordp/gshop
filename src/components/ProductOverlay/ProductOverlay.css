@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: MIT */
+
+.product-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+  background-color: rgb(0 0 0 / 65%);
+}
+
+.product-overlay__dialog {
+  position: relative;
+  width: min(56rem, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+}
+
+.product-overlay__close {
+  position: absolute;
+  top: var(--space-md);
+  right: var(--space-md);
+}
+
+.product-overlay__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-lg);
+}
+
+.product-overlay__image,
+.product-overlay__placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-elevated);
+}
+
+.product-overlay__placeholder {
+  background:
+    radial-gradient(circle at 50% 45%, var(--color-accent) 0 12%, transparent 13%),
+    var(--color-bg-elevated);
+  opacity: 0.6;
+}
+
+.product-overlay__tagline {
+  margin-top: 0;
+  font-style: italic;
+}
+
+.product-overlay__price {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.product-overlay__muted {
+  color: var(--color-text-muted);
+}
+
+.product-overlay__error {
+  color: var(--color-danger);
+}
+
+@media (max-width: 640px) {
+  .product-overlay {
+    padding: 0;
+  }
+
+  .product-overlay__dialog {
+    max-height: 100vh;
+    min-height: 100vh;
+  }
+
+  .product-overlay__body {
+    grid-template-columns: 1fr;
+  }
+}
