@@ -1,13 +1,13 @@
 # Plan: catalogue-real-wiring_20261209
 
-## Phase 1: Clients
+## Phase 1: Clients [checkpoint: 66cfa53]
 - [x] Task: catalogClient list params, get, update, richer create (red/green) dbf5962
 - [x] Task: catalogImages map + hook (red/green) 9935b9a
 - [x] Task: catalogueEdits saveProduct/setProductStatus (red/green) 256f9cf
 - [x] Task: Conductor - User Manual Verification 'Clients' (Protocol in workflow.md)
 
 ## Phase 2: Storefront images
-- [ ] Task: WatchArt image prop/lookup/placeholder; Catalog passes images; remove watchImages.ts (red/green)
+- [~] Task: WatchArt image prop/lookup/placeholder; Catalog passes images; remove watchImages.ts (red/green)
 - [ ] Task: Conductor - User Manual Verification 'Storefront images' (Protocol in workflow.md)
 
 ## Phase 3: Admin Catalogue real-wired
