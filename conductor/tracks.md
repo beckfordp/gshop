@@ -6,9 +6,6 @@ This file tracks all major tracks for the project.
 
 ## Tracks
 
-- [x] **Track: ADM-19 — real-wire the Catalogue section; storefront catalogue images (US-28.9)**
-  *Link: [./tracks/catalogue-real-wiring_20261209/](./tracks/catalogue-real-wiring_20261209/)*
-
 ---
 
 ## Backlog
