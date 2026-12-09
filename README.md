@@ -134,6 +134,14 @@ re-reads each service as it catches up.
   their orders and email history (status, resolved recipient, expandable
   body).
 
+## Product overlay (ADM-20)
+
+On the Catalog screen, clicking a product picture opens an overlay with the
+large image, name, tagline, price and long description
+(`GET /catalogs/{id}`, `src/components/ProductOverlay`). It is a modal
+dialog: focus starts on **Close**, Tab stays inside, and Esc, Close or a
+backdrop click close it and return focus to the picture.
+
 ## Admin Catalogue (ADM-17, ADM-19)
 
 Real catalogue management against catalog-service. Writes carry the dev
