@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CatalogueAdmin from './CatalogueAdmin';
 import { catalogClient, type CatalogItem } from '../../services/catalogClient';
 import { inventoryClient, type InventoryItem } from '../../services/inventoryClient';
+import { createProduct, ensureStockRecord } from '../../services/productCreation';
 
 vi.mock('../../services/catalogClient', () => ({
   catalogClient: { list: vi.fn() },
@@ -14,7 +15,14 @@ vi.mock('../../services/inventoryClient', () => ({
   inventoryClient: { list: vi.fn(), adjust: vi.fn() },
 }));
 
+vi.mock('../../services/productCreation', () => ({
+  createProduct: vi.fn(),
+  ensureStockRecord: vi.fn(),
+}));
+
 const catalogList = vi.mocked(catalogClient.list);
+const create = vi.mocked(createProduct);
+const ensureStock = vi.mocked(ensureStockRecord);
 const inventoryList = vi.mocked(inventoryClient.list);
 const inventoryAdjust = vi.mocked(inventoryClient.adjust);
 
@@ -61,6 +69,8 @@ describe('CatalogueAdmin', () => {
     catalogList.mockReset();
     inventoryList.mockReset();
     inventoryAdjust.mockReset();
+    create.mockReset();
+    ensureStock.mockReset();
     catalogList.mockResolvedValue({
       items: [
         makeCatalogItem(),
@@ -79,7 +89,9 @@ describe('CatalogueAdmin', () => {
   it('joins the real catalogue with its stock and flags the prototype', async () => {
     await renderCatalogue();
 
-    expect(screen.getByText(/Prototype — product edits are simulated/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Prototype — adding a product is real; edits and retire are simulated/),
+    ).toBeInTheDocument();
     const rolex = row('watch-rolex-submariner');
     expect(within(rolex).getByText('Rolex Submariner')).toBeInTheDocument();
     expect(within(rolex).getByText('$9500.00')).toBeInTheDocument();
@@ -112,10 +124,15 @@ describe('CatalogueAdmin', () => {
     expect(screen.getByLabelText('SKU')).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('adds a simulated product with no stock record yet', async () => {
-    await renderCatalogue();
-    fireEvent.click(screen.getByRole('button', { name: 'Add product' }));
+  const tudor = makeCatalogItem({
+    id: 'catalog-3',
+    name: 'Tudor Black Bay',
+    sku: 'watch-tudor-black-bay',
+    priceCents: 390000,
+  });
 
+  function addTudor() {
+    fireEvent.click(screen.getByRole('button', { name: 'Add product' }));
     fill('SKU', 'watch-tudor-black-bay');
     fill('Name', 'Tudor Black Bay');
     fill('Price ($)', '3900');
@@ -124,14 +141,111 @@ describe('CatalogueAdmin', () => {
       'Tudor Black Bay',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Add product' }));
+  }
+
+  it('adds a real product and its stock record (ADR 0032)', async () => {
+    create.mockResolvedValue({
+      product: tudor,
+      stock: makeInventoryItem({
+        id: 'inv-3',
+        sku: tudor.sku,
+        quantityAvailable: 4,
+        quantityReserved: 0,
+      }),
+    });
+    await renderCatalogue();
+
+    addTudor();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Created Tudor Black Bay.');
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sku: 'watch-tudor-black-bay',
+        initialStock: 4,
+        priceCents: 390000,
+      }),
+    );
+    const added = row('watch-tudor-black-bay');
+    expect(within(added).getByText('$3900.00')).toBeInTheDocument();
+    expect(within(added).getByText('4')).toBeInTheDocument();
+    expect(within(added).queryByText('simulated')).not.toBeInTheDocument();
+  });
+
+  it('keeps a product whose stock step failed and retries with its initial stock', async () => {
+    create.mockResolvedValue({ product: tudor, stockError: 'Failed to reach inventory service' });
+    ensureStock.mockResolvedValue(
+      makeInventoryItem({ id: 'inv-3', sku: tudor.sku, quantityAvailable: 4, quantityReserved: 0 }),
+    );
+    await renderCatalogue();
+
+    addTudor();
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Saved Tudor Black Bay (simulated).',
+      'Created Tudor Black Bay; its stock record failed.',
     );
-    const tudor = row('watch-tudor-black-bay');
-    expect(within(tudor).getByText('$3900.00')).toBeInTheDocument();
-    expect(within(tudor).getByText('simulated')).toBeInTheDocument();
-    expect(within(tudor).getByText(/would start at 4/)).toBeInTheDocument();
+    const added = row('watch-tudor-black-bay');
+    expect(within(added).getByText('No stock record')).toBeInTheDocument();
+    expect(within(added).getByRole('alert')).toHaveTextContent('Failed to reach inventory service');
+
+    fireEvent.click(
+      within(added).getByRole('button', { name: 'Create stock record for watch-tudor-black-bay' }),
+    );
+
+    await waitFor(() =>
+      expect(within(row('watch-tudor-black-bay')).getByText('4')).toBeInTheDocument(),
+    );
+    expect(ensureStock).toHaveBeenCalledWith('watch-tudor-black-bay', 4);
+    expect(within(row('watch-tudor-black-bay')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('stays on the form with the service error when the catalogue step fails', async () => {
+    create.mockRejectedValue(new Error('SKU already exists: watch-tudor-black-bay'));
+    await renderCatalogue();
+
+    addTudor();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'SKU already exists: watch-tudor-black-bay',
+    );
+    expect(screen.getByRole('form', { name: 'Add product' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add product' })).toBeEnabled();
+    expect(screen.queryByRole('cell', { name: 'watch-tudor-black-bay' })).not.toBeInTheDocument();
+  });
+
+  it('creates a zero stock record for an existing product without one', async () => {
+    ensureStock
+      .mockRejectedValueOnce(new Error('Inventory request failed with status 500'))
+      .mockResolvedValueOnce(
+        makeInventoryItem({
+          id: 'inv-2',
+          sku: 'watch-omega-speedmaster',
+          quantityAvailable: 0,
+          quantityReserved: 0,
+        }),
+      );
+    await renderCatalogue();
+    const button = () =>
+      within(row('watch-omega-speedmaster')).getByRole('button', {
+        name: 'Create stock record for watch-omega-speedmaster',
+      });
+
+    fireEvent.click(button());
+    expect(await within(row('watch-omega-speedmaster')).findByRole('alert')).toHaveTextContent(
+      'Inventory request failed with status 500',
+    );
+    fireEvent.click(button());
+
+    await waitFor(() =>
+      expect(
+        within(row('watch-omega-speedmaster')).getByRole('button', {
+          name: 'Increase stock for watch-omega-speedmaster',
+        }),
+      ).toBeInTheDocument(),
+    );
+    expect(ensureStock).toHaveBeenCalledWith('watch-omega-speedmaster', 0);
+    expect(
+      within(row('watch-rolex-submariner')).queryByRole('button', { name: /Create stock record/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('edits a price but keeps the SKU read-only', async () => {

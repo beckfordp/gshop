@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// PROTOTYPE ONLY — simulated catalogue writes for the Admin Catalogue section.
-// Reads are real (catalogClient/inventoryClient); these writes only return
-// updated copies held in the screen's state, nothing reaches catalog-service.
+// PROTOTYPE ONLY — simulated catalogue edits for the Admin Catalogue section.
+// Reads and product creation are real (catalogClient/inventoryClient,
+// productCreation, ADR 0032); these edits only return updated copies held in
+// the screen's state, nothing reaches catalog-service.
 // Real-wiring replaces this module with a client of the same shape once the
 // catalogue ADM tasks land (operator-gated writes, retire instead of hard
 // delete, stock record on create, image URL as catalogue data).
@@ -40,19 +41,6 @@ function simulate<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), LATENCY_MS));
 }
 
-async function create(input: NewProduct): Promise<CatalogueProduct> {
-  return simulate({
-    catalogId: null,
-    sku: input.sku,
-    name: input.name,
-    description: input.description,
-    priceCents: input.priceCents,
-    imageUrl: input.imageUrl,
-    status: 'active',
-    simulated: true,
-  });
-}
-
 async function update(
   product: CatalogueProduct,
   details: ProductDetails,
@@ -67,4 +55,4 @@ async function setStatus(
   return simulate({ ...product, status, simulated: true });
 }
 
-export const catalogueMock = { create, update, setStatus };
+export const catalogueMock = { update, setStatus };

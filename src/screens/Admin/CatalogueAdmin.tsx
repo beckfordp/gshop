@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { catalogClient } from '../../services/catalogClient';
+import { catalogClient, type CatalogItem } from '../../services/catalogClient';
 import { inventoryClient, type InventoryItem } from '../../services/inventoryClient';
 import {
   catalogueMock,
   type CatalogueProduct,
   type ProductStatus,
 } from '../../services/catalogueMock';
+import {
+  createProduct,
+  ensureStockRecord,
+  type ProductCreation,
+} from '../../services/productCreation';
 import { imageForSku } from '../../data/watchImages';
 import { errorMessage, formatPrice } from '../../lib/format';
 import {
@@ -21,9 +26,10 @@ import {
 } from './productForm';
 import './CatalogueAdmin.css';
 
-// PROTOTYPE: product data is read from catalog-service but edits go through
-// catalogueMock (in-memory only). Stock is real — the ±1 controls call
-// inventory-service exactly as the former Inventory section did.
+// PROTOTYPE: product data is read from catalog-service. Adding a product is
+// real: catalog-service then its stock record in inventory-service (ADR 0032,
+// ADM-17). Edits and retire still go through catalogueMock (in-memory only)
+// until ADM-19. Stock is real — the ±1 controls call inventory-service.
 
 // catalog-service has no lookup-by-sku endpoint, so the stock join fetches
 // the whole catalogue in one page — fine at today's ~100-item scale.
@@ -33,11 +39,28 @@ type StatusFilter = ProductStatus | 'all';
 
 interface Row extends CatalogueProduct {
   stock: InventoryItem | null;
-  /** Prototype-created products: the stock record a real create would make. */
+  /** Quantity a "Create stock record" retry starts at: the form's initial
+   * stock for a product created here, else 0. */
   pendingStock?: number;
+  /** Why the last stock-record create failed, if it did. */
+  stockError?: string;
 }
 
 type FormMode = { mode: 'add' } | { mode: 'edit'; sku: string };
+
+function rowFor(item: CatalogItem, stock: InventoryItem | null): Row {
+  return {
+    catalogId: item.id,
+    sku: item.sku,
+    name: item.name,
+    description: item.description,
+    priceCents: item.priceCents,
+    imageUrl: null,
+    status: 'active',
+    simulated: false,
+    stock,
+  };
+}
 
 function imageOf(product: { sku: string; imageUrl: string | null }): string {
   return product.imageUrl ?? imageForSku(product.sku || 'new-product');
@@ -55,6 +78,7 @@ export default function CatalogueAdmin() {
   const [adjustLoading, setAdjustLoading] = useState<Record<string, boolean>>({});
   const [adjustError, setAdjustError] = useState<Record<string, string>>({});
   const [lastDelta, setLastDelta] = useState<Record<string, number>>({});
+  const [stockLoading, setStockLoading] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,19 +89,7 @@ export default function CatalogueAdmin() {
         inventoryClient.list(),
       ]);
       const stockBySku = new Map(stock.map((item) => [item.sku, item]));
-      setRows(
-        catalog.items.map((item) => ({
-          catalogId: item.id,
-          sku: item.sku,
-          name: item.name,
-          description: item.description,
-          priceCents: item.priceCents,
-          imageUrl: null,
-          status: 'active',
-          simulated: false,
-          stock: stockBySku.get(item.sku) ?? null,
-        })),
-      );
+      setRows(catalog.items.map((item) => rowFor(item, stockBySku.get(item.sku) ?? null)));
     } catch (error) {
       setLoadError(errorMessage(error));
     } finally {
@@ -101,14 +113,40 @@ export default function CatalogueAdmin() {
   const replaceRow = (sku: string, change: (row: Row) => Row) =>
     setRows((prev) => prev.map((row) => (row.sku === sku ? change(row) : row)));
 
-  const handleSaved = (product: CatalogueProduct, pendingStock?: number) => {
-    setRows((prev) =>
-      prev.some((row) => row.sku === product.sku)
-        ? prev.map((row) => (row.sku === product.sku ? { ...row, ...product } : row))
-        : [{ ...product, stock: null, pendingStock }, ...prev],
-    );
+  const handleSaved = (product: CatalogueProduct) => {
+    replaceRow(product.sku, (row) => ({ ...row, ...product }));
     setForm(null);
     setMessage(`Saved ${product.name} (simulated).`);
+  };
+
+  const handleCreated = (created: ProductCreation, initialStock: number) => {
+    const added: Row =
+      'stock' in created
+        ? rowFor(created.product, created.stock)
+        : {
+            ...rowFor(created.product, null),
+            pendingStock: initialStock,
+            stockError: created.stockError,
+          };
+    setRows((prev) => [added, ...prev]);
+    setForm(null);
+    setMessage(
+      'stock' in created
+        ? `Created ${created.product.name}.`
+        : `Created ${created.product.name}; its stock record failed.`,
+    );
+  };
+
+  const handleCreateStock = async (row: Row) => {
+    setStockLoading((prev) => ({ ...prev, [row.sku]: true }));
+    try {
+      const stock = await ensureStockRecord(row.sku, row.pendingStock ?? 0);
+      replaceRow(row.sku, (current) => ({ ...current, stock, stockError: undefined }));
+    } catch (error) {
+      replaceRow(row.sku, (current) => ({ ...current, stockError: errorMessage(error) }));
+    } finally {
+      setStockLoading((prev) => ({ ...prev, [row.sku]: false }));
+    }
   };
 
   const handleStatus = async (row: Row, status: ProductStatus) => {
@@ -157,8 +195,8 @@ export default function CatalogueAdmin() {
   return (
     <div className="catalogue">
       <p className="catalogue__banner">
-        Prototype — product edits are simulated in this browser and not saved; stock changes are
-        real.
+        Prototype — adding a product is real; edits and retire are simulated in this browser and not
+        saved; stock changes are real.
       </p>
 
       {message && (
@@ -173,6 +211,7 @@ export default function CatalogueAdmin() {
           product={editing}
           existingSkus={rows.map((row) => row.sku)}
           onSaved={handleSaved}
+          onCreated={handleCreated}
           onCancel={() => setForm(null)}
         />
       ) : (
@@ -239,7 +278,6 @@ export default function CatalogueAdmin() {
               ) : (
                 <td colSpan={2} className="catalogue__muted">
                   No stock record
-                  {row.pendingStock !== undefined && ` (would start at ${row.pendingStock})`}
                 </td>
               )}
               <td>
@@ -270,6 +308,16 @@ export default function CatalogueAdmin() {
                       +1
                     </button>
                   </>
+                )}
+                {!row.stock && (
+                  <button
+                    type="button"
+                    aria-label={`Create stock record for ${row.sku}`}
+                    onClick={() => handleCreateStock(row)}
+                    disabled={stockLoading[row.sku]}
+                  >
+                    Create stock record
+                  </button>
                 )}
                 <button
                   type="button"
@@ -308,6 +356,11 @@ export default function CatalogueAdmin() {
                     Restore
                   </button>
                 )}
+                {!row.stock && row.stockError && (
+                  <span className="admin-error">
+                    <span role="alert">{row.stockError}</span>
+                  </span>
+                )}
                 {row.stock && adjustError[row.stock.id] && (
                   <span className="admin-error">
                     <span role="alert">{adjustError[row.stock.id]}</span>
@@ -329,17 +382,21 @@ interface ProductFormProps {
   /** Undefined when adding. */
   product?: CatalogueProduct;
   existingSkus: string[];
-  onSaved: (product: CatalogueProduct, pendingStock?: number) => void;
+  /** Edits (still simulated until ADM-19). */
+  onSaved: (product: CatalogueProduct) => void;
+  /** A real create (ADR 0032); a catalogue failure stays on the form. */
+  onCreated: (created: ProductCreation, initialStock: number) => void;
   onCancel: () => void;
 }
 
-function ProductForm({ product, existingSkus, onSaved, onCancel }: ProductFormProps) {
+function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: ProductFormProps) {
   const adding = product === undefined;
   const [values, setValues] = useState<ProductFormValues>(() =>
     product ? formFor(product) : emptyForm(),
   );
   const [errors, setErrors] = useState<ProductFormErrors>({});
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const field = (name: keyof ProductFormValues) => ({
     id: `product-${name}`,
@@ -365,11 +422,17 @@ function ProductForm({ product, existingSkus, onSaved, onCancel }: ProductFormPr
       return;
     }
     setSaving(true);
+    setSaveError(null);
     if (product) {
       onSaved(await catalogueMock.update(product, toDetails(values)));
-    } else {
-      const input = toNewProduct(values);
-      onSaved(await catalogueMock.create(input), input.initialStock);
+      return;
+    }
+    const input = toNewProduct(values);
+    try {
+      onCreated(await createProduct(input), input.initialStock);
+    } catch (failure) {
+      setSaveError(errorMessage(failure));
+      setSaving(false);
     }
   };
 
@@ -415,6 +478,12 @@ function ProductForm({ product, existingSkus, onSaved, onCancel }: ProductFormPr
         <label htmlFor="product-imageUrl">Image URL (optional)</label>
         <input {...field('imageUrl')} placeholder="https://…" />
         {error('imageUrl')}
+
+        {saveError && (
+          <p className="admin-error" role="alert">
+            {saveError}
+          </p>
+        )}
 
         <div className="catalogue__form-actions">
           <button type="submit" disabled={saving}>
