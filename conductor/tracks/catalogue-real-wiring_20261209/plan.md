@@ -7,8 +7,8 @@
 - [x] Task: Conductor - User Manual Verification 'Clients' (Protocol in workflow.md)
 
 ## Phase 2: Storefront images
-- [~] Task: WatchArt image prop/lookup/placeholder; Catalog passes images; remove watchImages.ts (red/green)
-- [ ] Task: Conductor - User Manual Verification 'Storefront images' (Protocol in workflow.md)
+- [x] Task: WatchArt image prop/lookup/placeholder; Catalog passes images; remove watchImages.ts (red/green) 4d13a8c
+- [x] Task: Conductor - User Manual Verification 'Storefront images' (Protocol in workflow.md)
 
 ## Phase 3: Admin Catalogue real-wired
 - [ ] Task: productForm fields + validation (red/green)
