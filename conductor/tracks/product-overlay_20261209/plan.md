@@ -2,6 +2,6 @@
 
 ## Phase 1: Overlay
 - [x] Task: ProductOverlay component (red/green) 9910586
-- [~] Task: Catalog picture opens the overlay; focus returns (red/green)
-- [ ] Task: README note
-- [ ] Task: Conductor - User Manual Verification 'Overlay' (Protocol in workflow.md)
+- [x] Task: Catalog picture opens the overlay; focus returns (red/green) 1ef4753
+- [x] Task: README note 822bb34
+- [x] Task: Conductor - User Manual Verification 'Overlay' (Protocol in workflow.md)
