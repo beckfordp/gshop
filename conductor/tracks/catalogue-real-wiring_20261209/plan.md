@@ -11,7 +11,7 @@
 - [x] Task: Conductor - User Manual Verification 'Storefront images' (Protocol in workflow.md)
 
 ## Phase 3: Admin Catalogue real-wired
-- [~] Task: productForm fields + validation (red/green)
-- [ ] Task: CatalogueAdmin server list/search, edit, retire/restore, create copy; remove catalogueMock.ts (red/green)
-- [ ] Task: Live verify script; README
+- [x] Task: productForm fields + validation (red/green) 37e4ed0
+- [x] Task: CatalogueAdmin server list/search, edit, retire/restore, create copy; remove catalogueMock.ts (red/green) 37e4ed0
+- [~] Task: Live verify script; README
 - [ ] Task: Conductor - User Manual Verification 'Admin Catalogue real-wired' (Protocol in workflow.md)
