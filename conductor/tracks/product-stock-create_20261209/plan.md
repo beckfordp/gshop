@@ -3,7 +3,7 @@
 ## Phase 1: Clients and orchestration
 - [x] Task: catalogClient.create (red/green) 940544f
 - [x] Task: inventoryClient.create with 409 lookup (red/green) a86d22d
-- [~] Task: productCreation createProduct/ensureStockRecord (red/green)
+- [x] Task: productCreation createProduct/ensureStockRecord (red/green) cf60640
 - [ ] Task: Conductor - User Manual Verification 'Clients and orchestration' (Protocol in workflow.md)
 
 ## Phase 2: Catalogue section
