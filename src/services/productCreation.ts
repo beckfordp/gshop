@@ -5,10 +5,14 @@
 // rollback) and reports the error, so the operator can retry with
 // `ensureStockRecord`, which is safe to repeat (inventory 409 = exists).
 
-import { catalogClient, type CatalogItem } from './catalogClient';
-import type { NewProduct } from './catalogueMock';
+import { catalogClient, type CatalogItem, type NewCatalogEntry } from './catalogClient';
 import { inventoryClient, type InventoryItem } from './inventoryClient';
 import { errorMessage } from '../lib/format';
+
+/** The Add form's input: the catalogue entry plus its starting stock. */
+export interface NewProduct extends NewCatalogEntry {
+  initialStock: number;
+}
 
 export type ProductCreation =
   { product: CatalogItem; stock: InventoryItem } | { product: CatalogItem; stockError: string };
@@ -18,15 +22,10 @@ export function ensureStockRecord(sku: string, quantityAvailable: number): Promi
 }
 
 export async function createProduct(input: NewProduct): Promise<ProductCreation> {
-  // Image fields are wired with the rest of the copy/media in ADM-19.
-  const product = await catalogClient.create({
-    name: input.name,
-    description: input.description,
-    priceCents: input.priceCents,
-    sku: input.sku,
-  });
+  const { initialStock, ...entry } = input;
+  const product = await catalogClient.create(entry);
   try {
-    return { product, stock: await ensureStockRecord(product.sku, input.initialStock) };
+    return { product, stock: await ensureStockRecord(product.sku, initialStock) };
   } catch (error) {
     return { product, stockError: errorMessage(error) };
   }

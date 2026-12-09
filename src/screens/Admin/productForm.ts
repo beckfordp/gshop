@@ -1,37 +1,58 @@
 // SPDX-License-Identifier: MIT
+// Admin Catalogue form values, validation and request bodies (gluon ADM-19).
+// Validation mirrors catalog-service's CatalogRules so most mistakes are
+// caught before a round trip; the service's own message still wins on save.
 
-import type { CatalogueProduct, NewProduct } from '../../services/catalogueMock';
+import type { CatalogCopy, CatalogDetail } from '../../services/catalogClient';
+import type { NewProduct } from '../../services/productCreation';
 
 export interface ProductFormValues {
   sku: string;
   name: string;
+  /** The card tagline (catalogue `description`). */
   description: string;
+  longDescription: string;
   price: string;
   initialStock: string;
   imageUrl: string;
+  imageAlt: string;
 }
 
 export type ProductFormErrors = Partial<Record<keyof ProductFormValues, string>>;
 
 const SKU_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
+const MAX_IMAGE_URL = 2048;
+const MAX_IMAGE_ALT = 300;
 
 export function emptyForm(): ProductFormValues {
-  return { sku: '', name: '', description: '', price: '', initialStock: '0', imageUrl: '' };
+  return {
+    sku: '',
+    name: '',
+    description: '',
+    longDescription: '',
+    price: '',
+    initialStock: '0',
+    imageUrl: '',
+    imageAlt: '',
+  };
 }
 
-export function formFor(product: CatalogueProduct): ProductFormValues {
+export function formFor(product: CatalogDetail): ProductFormValues {
   return {
     sku: product.sku,
     name: product.name,
     description: product.description,
+    longDescription: product.longDescription ?? '',
     price: (product.priceCents / 100).toFixed(2),
     initialStock: '0',
     imageUrl: product.imageUrl ?? '',
+    imageAlt: product.imageAlt ?? '',
   };
 }
 
-/** `existingSkus` is checked only when adding — SKUs are immutable on edit. */
+/** `existingSkus` and initial stock are checked only when adding — SKUs are
+ * immutable on edit. */
 export function validateProduct(
   values: ProductFormValues,
   { adding, existingSkus }: { adding: boolean; existingSkus: string[] },
@@ -52,25 +73,43 @@ export function validateProduct(
     errors.price = 'Price must be a positive amount, e.g. 4500.00';
   }
   const imageUrl = values.imageUrl.trim();
-  if (imageUrl && !/^https:\/\/\S+$/.test(imageUrl)) {
-    errors.imageUrl = 'Image URL must start with https://';
+  const imageAlt = values.imageAlt.trim();
+  if (imageUrl) {
+    if (!/^https:\/\/\S+$/.test(imageUrl)) {
+      errors.imageUrl = 'Image URL must start with https://';
+    } else if (imageUrl.length > MAX_IMAGE_URL) {
+      errors.imageUrl = `Image URL must be at most ${MAX_IMAGE_URL} characters`;
+    }
+    if (!imageAlt) {
+      errors.imageAlt = 'Describe the image for screen readers';
+    } else if (imageAlt.length > MAX_IMAGE_ALT) {
+      errors.imageAlt = `Alt text must be at most ${MAX_IMAGE_ALT} characters`;
+    }
+  } else if (imageAlt) {
+    errors.imageAlt = 'Add an image URL or clear the alt text';
   }
   return errors;
 }
 
-export function toNewProduct(values: ProductFormValues): NewProduct {
-  return {
-    sku: values.sku.trim(),
-    initialStock: Number(values.initialStock.trim()),
-    ...toDetails(values),
-  };
+function optional(value: string): string | null {
+  return value.trim() || null;
 }
 
-export function toDetails(values: ProductFormValues) {
+export function toCopy(values: ProductFormValues): CatalogCopy {
   return {
     name: values.name.trim(),
     description: values.description.trim(),
     priceCents: Math.round(Number(values.price.trim()) * 100),
-    imageUrl: values.imageUrl.trim() || null,
+    longDescription: optional(values.longDescription),
+    imageUrl: optional(values.imageUrl),
+    imageAlt: optional(values.imageAlt),
+  };
+}
+
+export function toNewProduct(values: ProductFormValues): NewProduct {
+  return {
+    ...toCopy(values),
+    sku: values.sku.trim(),
+    initialStock: Number(values.initialStock.trim()),
   };
 }

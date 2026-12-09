@@ -1,24 +1,34 @@
 // SPDX-License-Identifier: MIT
+// Admin Catalogue section (gluon US-28): real catalogue management.
+// - The list comes from catalog-service: status filter and name/SKU search
+//   are server-side (ADM-15/18), up to 100 rows; stock is joined by SKU.
+// - Add creates the entry, then its stock record (ADR 0032, ADM-17).
+// - Edit and retire/restore write through the operator-gated catalogue API
+//   (ADM-16/19); edits read the entry first so the long description round-trips.
+// - Stock ±1 calls inventory-service (quantityAvailable only, TD-24).
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { catalogClient, type CatalogItem } from '../../services/catalogClient';
-import { inventoryClient, type InventoryItem } from '../../services/inventoryClient';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  catalogueMock,
-  type CatalogueProduct,
-  type ProductStatus,
-} from '../../services/catalogueMock';
+  catalogClient,
+  type CatalogDetail,
+  type CatalogItem,
+  type CatalogStatus,
+  type CatalogStatusFilter,
+} from '../../services/catalogClient';
+import { inventoryClient, type InventoryItem } from '../../services/inventoryClient';
 import {
   createProduct,
   ensureStockRecord,
   type ProductCreation,
 } from '../../services/productCreation';
+import { saveProduct, setProductStatus } from '../../services/catalogueEdits';
+import type { CatalogImage } from '../../services/catalogImages';
 import WatchArt from '../../components/WatchArt/WatchArt';
 import { errorMessage, formatPrice } from '../../lib/format';
 import {
   emptyForm,
   formFor,
-  toDetails,
+  toCopy,
   toNewProduct,
   validateProduct,
   type ProductFormErrors,
@@ -26,109 +36,102 @@ import {
 } from './productForm';
 import './CatalogueAdmin.css';
 
-// PROTOTYPE: product data is read from catalog-service. Adding a product is
-// real: catalog-service then its stock record in inventory-service (ADR 0032,
-// ADM-17). Edits and retire still go through catalogueMock (in-memory only)
-// until ADM-19. Stock is real — the ±1 controls call inventory-service.
+const PAGE_SIZE = 100;
 
-// catalog-service has no lookup-by-sku endpoint, so the stock join fetches
-// the whole catalogue in one page — fine at today's ~100-item scale.
-const CATALOG_PAGE_SIZE = 100;
-
-type StatusFilter = ProductStatus | 'all';
-
-interface Row extends CatalogueProduct {
+interface Row extends CatalogItem {
   stock: InventoryItem | null;
   /** Quantity a "Create stock record" retry starts at: the form's initial
    * stock for a product created here, else 0. */
   pendingStock?: number;
   /** Why the last stock-record create failed, if it did. */
   stockError?: string;
+  /** Why the last edit/retire/restore on this row failed, if it did. */
+  rowError?: string;
 }
 
-type FormMode = { mode: 'add' } | { mode: 'edit'; sku: string };
+type FormMode = { mode: 'add' } | { mode: 'edit'; product: CatalogDetail };
 
-function rowFor(item: CatalogItem, stock: InventoryItem | null): Row {
-  return {
-    catalogId: item.id,
-    sku: item.sku,
-    name: item.name,
-    description: item.description,
-    priceCents: item.priceCents,
-    imageUrl: null,
-    status: 'active',
-    simulated: false,
-    stock,
-  };
+function statusOf(item: CatalogItem): CatalogStatus {
+  return item.status ?? 'active';
 }
 
-function imageOf(product: { name: string; imageUrl: string | null }) {
-  return product.imageUrl ? { url: product.imageUrl, alt: product.name } : null;
+function imageOf(item: {
+  name: string;
+  imageUrl?: string | null;
+  imageAlt?: string | null;
+}): CatalogImage | null {
+  return item.imageUrl ? { url: item.imageUrl, alt: item.imageAlt || item.name } : null;
 }
 
 export default function CatalogueAdmin() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
+  const [searchInput, setSearchInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<CatalogStatusFilter>('active');
   const [form, setForm] = useState<FormMode | null>(null);
   const [confirmSku, setConfirmSku] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [adjustLoading, setAdjustLoading] = useState<Record<string, boolean>>({});
   const [adjustError, setAdjustError] = useState<Record<string, string>>({});
   const [lastDelta, setLastDelta] = useState<Record<string, number>>({});
-  const [stockLoading, setStockLoading] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
       const [catalog, stock] = await Promise.all([
-        catalogClient.list({ limit: CATALOG_PAGE_SIZE, offset: 0 }),
+        catalogClient.list({
+          limit: PAGE_SIZE,
+          offset: 0,
+          status: statusFilter,
+          ...(query ? { q: query } : {}),
+        }),
         inventoryClient.list(),
       ]);
       const stockBySku = new Map(stock.map((item) => [item.sku, item]));
-      setRows(catalog.items.map((item) => rowFor(item, stockBySku.get(item.sku) ?? null)));
+      setRows(catalog.items.map((item) => ({ ...item, stock: stockBySku.get(item.sku) ?? null })));
+      setTotal(catalog.total);
     } catch (error) {
       setLoadError(errorMessage(error));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [statusFilter, query]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return rows.filter(
-      (row) =>
-        (statusFilter === 'all' || row.status === statusFilter) &&
-        (!term || row.name.toLowerCase().includes(term) || row.sku.includes(term)),
-    );
-  }, [rows, search, statusFilter]);
+  const shown = (item: CatalogItem) => statusFilter === 'all' || statusOf(item) === statusFilter;
 
-  const replaceRow = (sku: string, change: (row: Row) => Row) =>
-    setRows((prev) => prev.map((row) => (row.sku === sku ? change(row) : row)));
+  const replaceRow = (id: string, change: (row: Row) => Row) =>
+    setRows((prev) => prev.map((row) => (row.id === id ? change(row) : row)));
 
-  const handleSaved = (product: CatalogueProduct) => {
-    replaceRow(product.sku, (row) => ({ ...row, ...product }));
-    setForm(null);
-    setMessage(`Saved ${product.name} (simulated).`);
+  const setRowBusy = (id: string, value: boolean) => setBusy((prev) => ({ ...prev, [id]: value }));
+
+  const handleSearch = (event: FormEvent) => {
+    event.preventDefault();
+    setQuery(searchInput.trim());
   };
 
   const handleCreated = (created: ProductCreation, initialStock: number) => {
     const added: Row =
       'stock' in created
-        ? rowFor(created.product, created.stock)
+        ? { ...created.product, stock: created.stock }
         : {
-            ...rowFor(created.product, null),
+            ...created.product,
+            stock: null,
             pendingStock: initialStock,
             stockError: created.stockError,
           };
-    setRows((prev) => [added, ...prev]);
+    if (shown(added)) {
+      setRows((prev) => [added, ...prev]);
+      setTotal((prev) => prev + 1);
+    }
     setForm(null);
     setMessage(
       'stock' in created
@@ -137,23 +140,54 @@ export default function CatalogueAdmin() {
     );
   };
 
-  const handleCreateStock = async (row: Row) => {
-    setStockLoading((prev) => ({ ...prev, [row.sku]: true }));
+  const handleSaved = (product: CatalogDetail) => {
+    replaceRow(product.id, (row) => ({ ...row, ...product, rowError: undefined }));
+    setForm(null);
+    setMessage(`Saved ${product.name}.`);
+  };
+
+  const handleEdit = async (row: Row) => {
+    setRowBusy(row.id, true);
     try {
-      const stock = await ensureStockRecord(row.sku, row.pendingStock ?? 0);
-      replaceRow(row.sku, (current) => ({ ...current, stock, stockError: undefined }));
+      const product = await catalogClient.get(row.id);
+      replaceRow(row.id, (current) => ({ ...current, rowError: undefined }));
+      setForm({ mode: 'edit', product });
     } catch (error) {
-      replaceRow(row.sku, (current) => ({ ...current, stockError: errorMessage(error) }));
+      replaceRow(row.id, (current) => ({ ...current, rowError: errorMessage(error) }));
     } finally {
-      setStockLoading((prev) => ({ ...prev, [row.sku]: false }));
+      setRowBusy(row.id, false);
     }
   };
 
-  const handleStatus = async (row: Row, status: ProductStatus) => {
+  const handleStatus = async (row: Row, status: CatalogStatus) => {
     setConfirmSku(null);
-    const updated = await catalogueMock.setStatus(row, status);
-    replaceRow(row.sku, (current) => ({ ...current, ...updated }));
-    setMessage(`${status === 'retired' ? 'Retired' : 'Restored'} ${row.name} (simulated).`);
+    setRowBusy(row.id, true);
+    try {
+      const updated = await setProductStatus(row.id, status);
+      if (shown(updated)) {
+        replaceRow(row.id, (current) => ({ ...current, ...updated, rowError: undefined }));
+      } else {
+        setRows((prev) => prev.filter((current) => current.id !== row.id));
+        setTotal((prev) => prev - 1);
+      }
+      setMessage(`${status === 'retired' ? 'Retired' : 'Restored'} ${row.name}.`);
+    } catch (error) {
+      replaceRow(row.id, (current) => ({ ...current, rowError: errorMessage(error) }));
+    } finally {
+      setRowBusy(row.id, false);
+    }
+  };
+
+  const handleCreateStock = async (row: Row) => {
+    setRowBusy(row.id, true);
+    try {
+      const stock = await ensureStockRecord(row.sku, row.pendingStock ?? 0);
+      replaceRow(row.id, (current) => ({ ...current, stock, stockError: undefined }));
+    } catch (error) {
+      replaceRow(row.id, (current) => ({ ...current, stockError: errorMessage(error) }));
+    } finally {
+      setRowBusy(row.id, false);
+    }
   };
 
   const handleAdjust = async (row: Row, delta: number) => {
@@ -170,7 +204,7 @@ export default function CatalogueAdmin() {
     });
     try {
       const updated = await inventoryClient.adjust(stock.id, stock.quantityAvailable + delta);
-      replaceRow(row.sku, (current) => ({ ...current, stock: updated }));
+      replaceRow(row.id, (current) => ({ ...current, stock: updated }));
     } catch (error) {
       setAdjustError((prev) => ({ ...prev, [stock.id]: errorMessage(error) }));
     } finally {
@@ -178,27 +212,8 @@ export default function CatalogueAdmin() {
     }
   };
 
-  if (loading) {
-    return <p>Loading...</p>;
-  }
-  if (loadError) {
-    return (
-      <div className="admin-error">
-        <p role="alert">{loadError}</p>
-        <button onClick={load}>Retry</button>
-      </div>
-    );
-  }
-
-  const editing = form?.mode === 'edit' ? rows.find((row) => row.sku === form.sku) : undefined;
-
   return (
     <div className="catalogue">
-      <p className="catalogue__banner">
-        Prototype — adding a product is real; edits and retire are simulated in this browser and not
-        saved; stock changes are real.
-      </p>
-
       {message && (
         <p className="catalogue__message" role="status">
           {message}
@@ -207,8 +222,8 @@ export default function CatalogueAdmin() {
 
       {form ? (
         <ProductForm
-          key={form.mode === 'edit' ? form.sku : 'add'}
-          product={editing}
+          key={form.mode === 'edit' ? form.product.id : 'add'}
+          product={form.mode === 'edit' ? form.product : undefined}
           existingSkus={rows.map((row) => row.sku)}
           onSaved={handleSaved}
           onCreated={handleCreated}
@@ -216,17 +231,20 @@ export default function CatalogueAdmin() {
         />
       ) : (
         <div className="catalogue__toolbar">
-          <input
-            type="search"
-            aria-label="Search products"
-            placeholder="Search name or SKU"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <form role="search" onSubmit={handleSearch}>
+            <input
+              type="search"
+              aria-label="Search products"
+              placeholder="Search name or SKU"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+            <button type="submit">Search</button>
+          </form>
           <select
             aria-label="Product status"
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+            onChange={(event) => setStatusFilter(event.target.value as CatalogStatusFilter)}
           >
             <option value="active">Active</option>
             <option value="retired">Retired</option>
@@ -238,152 +256,172 @@ export default function CatalogueAdmin() {
         </div>
       )}
 
-      <p className="catalogue__count">
-        {visible.length} of {rows.length} products
-      </p>
+      {loading ? (
+        <p>Loading...</p>
+      ) : loadError ? (
+        <div className="admin-error">
+          <p role="alert">{loadError}</p>
+          <button onClick={load}>Retry</button>
+        </div>
+      ) : (
+        <>
+          <p className="catalogue__count">
+            {rows.length} of {total} products
+          </p>
 
-      <table className="catalogue__table" aria-label="Catalogue">
-        <thead>
-          <tr>
-            <th />
-            <th>Sku</th>
-            <th>Name</th>
-            <th>Price</th>
-            <th>Available</th>
-            <th>Reserved</th>
-            <th>Status</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {visible.map((row) => (
-            <tr
-              key={row.sku}
-              className={row.status === 'retired' ? 'catalogue__row--retired' : undefined}
-            >
-              <td>
-                <WatchArt sku={row.sku} name={row.name} size={40} image={imageOf(row)} />
-              </td>
-              <td>{row.sku}</td>
-              <td>
-                {row.name}
-                {row.simulated && <span className="catalogue__tag">simulated</span>}
-              </td>
-              <td>{formatPrice(row.priceCents)}</td>
-              {row.stock ? (
-                <>
-                  <td>{row.stock.quantityAvailable}</td>
-                  <td>{row.stock.quantityReserved}</td>
-                </>
-              ) : (
-                <td colSpan={2} className="catalogue__muted">
-                  No stock record
-                </td>
-              )}
-              <td>
-                <span className={`catalogue__status catalogue__status--${row.status}`}>
-                  {row.status === 'active' ? 'Active' : 'Retired'}
-                </span>
-                {row.status === 'retired' && (
-                  <span className="catalogue__muted catalogue__hint">
-                    would be hidden from the storefront
-                  </span>
-                )}
-              </td>
-              <td className="catalogue__actions">
-                {row.stock && (
-                  <>
-                    <button
-                      aria-label={`Decrease stock for ${row.sku}`}
-                      onClick={() => handleAdjust(row, -1)}
-                      disabled={adjustLoading[row.stock.id] || row.stock.quantityAvailable <= 0}
-                    >
-                      −1
-                    </button>
-                    <button
-                      aria-label={`Increase stock for ${row.sku}`}
-                      onClick={() => handleAdjust(row, 1)}
-                      disabled={adjustLoading[row.stock.id]}
-                    >
-                      +1
-                    </button>
-                  </>
-                )}
-                {!row.stock && (
-                  <button
-                    type="button"
-                    aria-label={`Create stock record for ${row.sku}`}
-                    onClick={() => handleCreateStock(row)}
-                    disabled={stockLoading[row.sku]}
+          <table className="catalogue__table" aria-label="Catalogue">
+            <thead>
+              <tr>
+                <th />
+                <th>Sku</th>
+                <th>Name</th>
+                <th>Price</th>
+                <th>Available</th>
+                <th>Reserved</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const status = statusOf(row);
+                return (
+                  <tr
+                    key={row.id}
+                    className={status === 'retired' ? 'catalogue__row--retired' : undefined}
                   >
-                    Create stock record
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Edit ${row.sku}`}
-                  onClick={() => setForm({ mode: 'edit', sku: row.sku })}
-                >
-                  Edit
-                </button>
-                {confirmSku === row.sku ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleStatus(row, 'retired')}
-                      aria-label={`Confirm retire ${row.sku}`}
-                    >
-                      Confirm retire
-                    </button>
-                    <button type="button" onClick={() => setConfirmSku(null)}>
-                      Keep
-                    </button>
-                  </>
-                ) : row.status === 'active' ? (
-                  <button
-                    type="button"
-                    aria-label={`Retire ${row.sku}`}
-                    onClick={() => setConfirmSku(row.sku)}
-                  >
-                    Retire
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={`Restore ${row.sku}`}
-                    onClick={() => handleStatus(row, 'active')}
-                  >
-                    Restore
-                  </button>
-                )}
-                {!row.stock && row.stockError && (
-                  <span className="admin-error">
-                    <span role="alert">{row.stockError}</span>
-                  </span>
-                )}
-                {row.stock && adjustError[row.stock.id] && (
-                  <span className="admin-error">
-                    <span role="alert">{adjustError[row.stock.id]}</span>
-                    <button onClick={() => handleAdjust(row, lastDelta[row.stock!.id] ?? 0)}>
-                      Retry
-                    </button>
-                  </span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                    <td>
+                      <WatchArt sku={row.sku} name={row.name} size={40} image={imageOf(row)} />
+                    </td>
+                    <td>{row.sku}</td>
+                    <td>{row.name}</td>
+                    <td>{formatPrice(row.priceCents)}</td>
+                    {row.stock ? (
+                      <>
+                        <td>{row.stock.quantityAvailable}</td>
+                        <td>{row.stock.quantityReserved}</td>
+                      </>
+                    ) : (
+                      <td colSpan={2} className="catalogue__muted">
+                        No stock record
+                      </td>
+                    )}
+                    <td>
+                      <span className={`catalogue__status catalogue__status--${status}`}>
+                        {status === 'active' ? 'Active' : 'Retired'}
+                      </span>
+                      {status === 'retired' && (
+                        <span className="catalogue__muted catalogue__hint">
+                          hidden from the storefront
+                        </span>
+                      )}
+                    </td>
+                    <td className="catalogue__actions">
+                      {row.stock && (
+                        <>
+                          <button
+                            aria-label={`Decrease stock for ${row.sku}`}
+                            onClick={() => handleAdjust(row, -1)}
+                            disabled={
+                              adjustLoading[row.stock.id] || row.stock.quantityAvailable <= 0
+                            }
+                          >
+                            −1
+                          </button>
+                          <button
+                            aria-label={`Increase stock for ${row.sku}`}
+                            onClick={() => handleAdjust(row, 1)}
+                            disabled={adjustLoading[row.stock.id]}
+                          >
+                            +1
+                          </button>
+                        </>
+                      )}
+                      {!row.stock && (
+                        <button
+                          type="button"
+                          aria-label={`Create stock record for ${row.sku}`}
+                          onClick={() => handleCreateStock(row)}
+                          disabled={busy[row.id]}
+                        >
+                          Create stock record
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Edit ${row.sku}`}
+                        onClick={() => handleEdit(row)}
+                        disabled={busy[row.id]}
+                      >
+                        Edit
+                      </button>
+                      {confirmSku === row.sku ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleStatus(row, 'retired')}
+                            aria-label={`Confirm retire ${row.sku}`}
+                          >
+                            Confirm retire
+                          </button>
+                          <button type="button" onClick={() => setConfirmSku(null)}>
+                            Keep
+                          </button>
+                        </>
+                      ) : status === 'active' ? (
+                        <button
+                          type="button"
+                          aria-label={`Retire ${row.sku}`}
+                          onClick={() => setConfirmSku(row.sku)}
+                          disabled={busy[row.id]}
+                        >
+                          Retire
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Restore ${row.sku}`}
+                          onClick={() => handleStatus(row, 'active')}
+                          disabled={busy[row.id]}
+                        >
+                          Restore
+                        </button>
+                      )}
+                      {!row.stock && row.stockError && (
+                        <span className="admin-error">
+                          <span role="alert">{row.stockError}</span>
+                        </span>
+                      )}
+                      {row.rowError && (
+                        <span className="admin-error">
+                          <span role="alert">{row.rowError}</span>
+                        </span>
+                      )}
+                      {row.stock && adjustError[row.stock.id] && (
+                        <span className="admin-error">
+                          <span role="alert">{adjustError[row.stock.id]}</span>
+                          <button onClick={() => handleAdjust(row, lastDelta[row.stock!.id] ?? 0)}>
+                            Retry
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
     </div>
   );
 }
 
 interface ProductFormProps {
   /** Undefined when adding. */
-  product?: CatalogueProduct;
+  product?: CatalogDetail;
   existingSkus: string[];
-  /** Edits (still simulated until ADM-19). */
-  onSaved: (product: CatalogueProduct) => void;
+  onSaved: (product: CatalogDetail) => void;
   /** A real create (ADR 0032); a catalogue failure stays on the form. */
   onCreated: (created: ProductCreation, initialStock: number) => void;
   onCancel: () => void;
@@ -423,13 +461,13 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
     }
     setSaving(true);
     setSaveError(null);
-    if (product) {
-      onSaved(await catalogueMock.update(product, toDetails(values)));
-      return;
-    }
-    const input = toNewProduct(values);
     try {
-      onCreated(await createProduct(input), input.initialStock);
+      if (product) {
+        onSaved(await saveProduct(product.id, toCopy(values)));
+      } else {
+        const input = toNewProduct(values);
+        onCreated(await createProduct(input), input.initialStock);
+      }
     } catch (failure) {
       setSaveError(errorMessage(failure));
       setSaving(false);
@@ -437,10 +475,7 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
   };
 
   const previewPrice = Number(values.price);
-  const preview = {
-    sku: values.sku.trim(),
-    imageUrl: values.imageUrl.trim() || null,
-  };
+  const previewName = values.name.trim() || 'Product name';
 
   return (
     <form
@@ -460,8 +495,11 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
         <input {...field('name')} />
         {error('name')}
 
-        <label htmlFor="product-description">Description</label>
-        <textarea {...field('description')} rows={3} />
+        <label htmlFor="product-description">Tagline</label>
+        <input {...field('description')} />
+
+        <label htmlFor="product-longDescription">Long description</label>
+        <textarea {...field('longDescription')} rows={5} />
 
         <label htmlFor="product-price">Price ($)</label>
         <input {...field('price')} inputMode="decimal" />
@@ -477,12 +515,11 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
 
         <label htmlFor="product-imageUrl">Image URL (optional)</label>
         <input {...field('imageUrl')} placeholder="https://…" />
-        {adding && (
-          <span className="catalogue__muted">
-            Preview only for now: new products are saved without an image until ADM-19.
-          </span>
-        )}
         {error('imageUrl')}
+
+        <label htmlFor="product-imageAlt">Image alt text</label>
+        <input {...field('imageAlt')} />
+        {error('imageAlt')}
 
         {saveError && (
           <p className="admin-error" role="alert">
@@ -502,14 +539,21 @@ function ProductForm({ product, existingSkus, onSaved, onCreated, onCancel }: Pr
 
       <figure className="catalogue__preview" aria-label="Storefront preview">
         <WatchArt
-          sku={preview.sku}
-          name={values.name.trim() || 'Product'}
+          sku={values.sku.trim()}
+          name={previewName}
           size={160}
-          image={imageOf({ name: values.name, imageUrl: preview.imageUrl })}
+          image={
+            /^https:\/\/\S+$/.test(values.imageUrl.trim())
+              ? { url: values.imageUrl.trim(), alt: values.imageAlt.trim() || previewName }
+              : null
+          }
         />
         <figcaption>
-          <strong>{values.name.trim() || 'Product name'}</strong>
-          <span className="catalogue__muted">{preview.sku || 'sku'}</span>
+          <strong>{previewName}</strong>
+          {values.description.trim() && (
+            <span className="catalogue__muted">{values.description.trim()}</span>
+          )}
+          <span className="catalogue__muted">{values.sku.trim() || 'sku'}</span>
           <span className="catalogue__price">
             {Number.isFinite(previewPrice) && previewPrice > 0
               ? formatPrice(Math.round(previewPrice * 100))

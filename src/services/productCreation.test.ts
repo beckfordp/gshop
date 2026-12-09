@@ -10,7 +10,9 @@ const input = {
   description: 'A widget',
   priceCents: 1999,
   sku: 'WID-1',
-  imageUrl: null,
+  longDescription: 'Long copy',
+  imageUrl: 'https://img/w',
+  imageAlt: 'A widget',
   initialStock: 4,
 };
 const product = {
@@ -46,6 +48,9 @@ describe('createProduct (ADR 0032)', () => {
       description: 'A widget',
       priceCents: 1999,
       sku: 'WID-1',
+      longDescription: 'Long copy',
+      imageUrl: 'https://img/w',
+      imageAlt: 'A widget',
     });
     expect(stockCreate).toHaveBeenCalledWith('WID-1', 4);
     expect(create.mock.invocationCallOrder[0]).toBeLessThan(
