@@ -22,7 +22,7 @@ system-design.md`.
 
 | Service | Client | Status |
 |---|---|---|
-| catalog-service | `src/services/catalogClient.ts` | live — Catalog screen; Admin Catalogue add (`POST /catalogs`, operator token) |
+| catalog-service | `src/services/catalogClient.ts` | live — Catalog screen, product images; Admin Catalogue list/search/add/edit/retire (operator token) |
 | cart-service | `src/services/cartClient.ts` | live — Cart screen |
 | order-service | `src/services/orderClient.ts` | live — Checkout (`POST /orders`, extended with address/payment method), Order History |
 | inventory-service | `src/services/inventoryClient.ts` | live — Admin screen stock table; stock record on product add |
@@ -134,17 +134,36 @@ re-reads each service as it catches up.
   their orders and email history (status, resolved recipient, expandable
   body).
 
-## Admin Catalogue (ADM-11 prototype, ADM-17)
+## Admin Catalogue (ADM-17, ADM-19)
 
-Adding a product is real (ADR 0032): `POST /catalogs` with the operator
-token, then `POST /inventorys` at the form's initial stock
-(`src/services/productCreation.ts`). A catalogue failure (rule break, taken
-SKU, token) keeps the form open with the service's message. If only the
-stock step fails, the product stays and its row offers **Create stock
-record**, which is safe to repeat (`409` = already there); any product
-without a stock record offers it at 0. Edits, retire/restore and the image
-URL are still simulated until ADM-19. Live check:
-`scripts/verify-product-stock-create.sh`.
+Real catalogue management against catalog-service. Writes carry the dev
+operator token (`VITE_OPERATOR_TOKEN`, ADR 0024).
+
+- **List:** the server's `status` filter (Active default, Retired, All) and
+  name/SKU search (`q`, submitted with Enter or **Search**), up to 100 rows,
+  "N of TOTAL"; stock joined by SKU.
+- **Add** (ADR 0032): `POST /catalogs` with name, tagline, long description,
+  price and image URL/alt, then `POST /inventorys` at the initial stock. A
+  catalogue failure keeps the form open with the service's message. If only
+  the stock step fails, the row offers **Create stock record** (safe to
+  repeat; `409` = already there); any product without stock offers it at 0.
+- **Edit** reads `GET /catalogs/{id}` first (the list has no long
+  description), then PATCHes the full copy; status is left unchanged.
+- **Retire/Restore** re-sends the current copy with `status`
+  (`src/services/catalogueEdits.ts`), since PATCH replaces the whole entry.
+  Retired products leave the storefront but stay readable for past orders.
+
+Live checks: `scripts/verify-product-stock-create.sh`,
+`scripts/verify-catalogue-real-wiring.sh`.
+
+## Product images
+
+Pictures come from the catalogue's `imageUrl`/`imageAlt` (seeded by
+catalog-service, gluon ADM-13). The Catalog screen uses each item's image;
+cart, checkout and order screens look the SKU up in a per-session map
+(`src/services/catalogImages.ts`, all statuses). A product without an image
+shows a placeholder labelled with its name. gluon-local's Rust catalog port
+doesn't send images yet, so it shows placeholders.
 
 ## Scripts
 
