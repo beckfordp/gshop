@@ -22,10 +22,10 @@ system-design.md`.
 
 | Service | Client | Status |
 |---|---|---|
-| catalog-service | `src/services/catalogClient.ts` | live — Catalog screen |
+| catalog-service | `src/services/catalogClient.ts` | live — Catalog screen; Admin Catalogue add (`POST /catalogs`, operator token) |
 | cart-service | `src/services/cartClient.ts` | live — Cart screen |
 | order-service | `src/services/orderClient.ts` | live — Checkout (`POST /orders`, extended with address/payment method), Order History |
-| inventory-service | `src/services/inventoryClient.ts` | live — Admin screen stock table |
+| inventory-service | `src/services/inventoryClient.ts` | live — Admin screen stock table; stock record on product add |
 | payment-service | `src/services/paymentClient.ts` | live — `POST /payments/methods` (US-13) |
 | user-service | `src/services/userClient.ts` | live — `POST /auth/signup`, `POST /auth/login` (US-16) |
 | fulfilment-service | `src/services/fulfilmentClient.ts` | live — Admin order-processing queue (US-17.7) |
@@ -133,6 +133,18 @@ re-reads each service as it catches up.
   user-service email (or **Guest** for an anonymous checkout's id), with
   their orders and email history (status, resolved recipient, expandable
   body).
+
+## Admin Catalogue (ADM-11 prototype, ADM-17)
+
+Adding a product is real (ADR 0032): `POST /catalogs` with the operator
+token, then `POST /inventorys` at the form's initial stock
+(`src/services/productCreation.ts`). A catalogue failure (rule break, taken
+SKU, token) keeps the form open with the service's message. If only the
+stock step fails, the product stays and its row offers **Create stock
+record**, which is safe to repeat (`409` = already there); any product
+without a stock record offers it at 0. Edits, retire/restore and the image
+URL are still simulated until ADM-19. Live check:
+`scripts/verify-product-stock-create.sh`.
 
 ## Scripts
 
