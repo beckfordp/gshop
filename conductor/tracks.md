@@ -6,6 +6,9 @@ This file tracks all major tracks for the project.
 
 ## Tracks
 
+- [~] **Track: ADM-17 — product creation creates its stock record (US-28.7)**
+  *Link: [./tracks/product-stock-create_20261209/](./tracks/product-stock-create_20261209/)*
+
 ---
 
 ## Backlog

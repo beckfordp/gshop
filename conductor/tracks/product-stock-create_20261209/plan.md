@@ -1,0 +1,12 @@
+# Plan: product-stock-create_20261209
+
+## Phase 1: Clients and orchestration
+- [ ] Task: catalogClient.create (red/green)
+- [ ] Task: inventoryClient.create with 409 lookup (red/green)
+- [ ] Task: productCreation createProduct/ensureStockRecord (red/green)
+- [ ] Task: Conductor - User Manual Verification 'Clients and orchestration' (Protocol in workflow.md)
+
+## Phase 2: Catalogue section
+- [ ] Task: Add form uses createProduct; partial-failure row + Create stock record retry (red/green)
+- [ ] Task: Live verify script; README/banner note
+- [ ] Task: Conductor - User Manual Verification 'Catalogue section' (Protocol in workflow.md)
